@@ -1,0 +1,49 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: umt-itaf-postgres
+    environment:
+      POSTGRES_DB: ${DB_DATABASE:-umt_itaf_v2}
+      POSTGRES_USER: ${DB_USERNAME:-umt_itaf}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-secret}
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USERNAME:-umt_itaf} -d ${DB_DATABASE:-umt_itaf_v2}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  api:
+    build: .
+    container_name: umt-itaf-api
+    env_file:
+      - .env
+    environment:
+      DB_HOST: postgres
+    ports:
+      - "8000:8000"
+    volumes:
+      - .:/var/www/html
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  queue:
+    build: .
+    container_name: umt-itaf-queue
+    command: ["php", "artisan", "queue:work", "database", "--tries=3", "--timeout=60"]
+    env_file:
+      - .env
+    environment:
+      DB_HOST: postgres
+    volumes:
+      - .:/var/www/html
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+volumes:
+  pgdata:
